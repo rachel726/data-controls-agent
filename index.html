@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סוכן בונה בקרות</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --fg:#1d2330; --muted:#5f6878; --line:#dde1e8; --accent:#3a5bd9;
+          --tool:#6b46c1; --ok:#1f7a5a; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 "Segoe UI", Arial, sans-serif; padding:28px 16px; }
+  main { max-width:760px; margin:0 auto; display:grid; gap:18px; }
+  h1 { margin:0; font-size:1.6rem; }
+  .sub { color:var(--muted); margin:0; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input { flex:1 1 300px; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
+  button { font:inherit; font-weight:600; padding:10px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .examples { display:flex; gap:6px; flex-wrap:wrap; }
+  .examples button { background:var(--card); color:var(--fg); border:1px solid var(--line); font-weight:400; padding:4px 10px; font-size:.9rem; }
+  ol { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; border-inline-start:4px solid var(--line); }
+  li.tool { border-inline-start-color:var(--tool); }
+  li.ok { border-inline-start-color:var(--ok); }
+  li.bad { border-inline-start-color:var(--bad); }
+  li.thinking { color:var(--muted); }
+  li .label { font-size:.8rem; font-weight:700; color:var(--muted); display:block; }
+  code { font-family:Consolas, monospace; background:var(--bg); padding:1px 5px; border-radius:4px; }
+  pre { margin:8px 0 0; background:var(--bg); padding:10px; border-radius:8px; overflow:auto; direction:ltr; text-align:left; font-size:.85rem; }
+  .legend { font-size:.9rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>סוכן בונה בקרות</h1>
+  <p class="sub">כתבי מה לבדוק. הסוכן (Gemini) מחליט לבד באילו כלים להשתמש, בונה בקרה, בודק אותה בשרת ומתקן עד שהיא תקינה. שום דבר לא נשמר.</p>
+
+  <form id="form">
+    <input id="request" placeholder="למשל: עובדים שקוראים להם משה ומרוויחים יותר מ 20 אלף" autocomplete="off">
+    <button id="run" type="submit">הפעל סוכן</button>
+  </form>
+  <div class="examples" id="examples">
+    <button type="button">עובדים צעירים מ-30 בלי טלפון</button>
+    <button type="button">מחלקות לא פעילות</button>
+    <button type="button">עובדים שקוראים להם משה ומרוויחים יותר מ 20 אלף</button>
+    <button type="button">עובדים עם מספר נעליים מעל 40</button>
+  </div>
+
+  <p class="legend">🟣 המודל ביקש כלי · 🟢 השרת אישר · 🔴 השרת מצא שגיאה, והסוכן אמור לתקן</p>
+  <ol id="steps"></ol>
+</main>
+
+<script>
+const form = document.getElementById('form');
+const input = document.getElementById('request');
+const runButton = document.getElementById('run');
+const steps = document.getElementById('steps');
+
+const TOOL_NAMES = {
+  get_business_list: 'מביא את הרשימה העסקית (שדות)',
+  get_operators: 'מביא את סוגי ההשוואה',
+  check_control: 'שולח בקרה לבדיקה בשרת',
+};
+
+function add(cls, label, text, extra) {
+  const li = document.createElement('li');
+  li.className = cls;
+  const l = document.createElement('span'); l.className = 'label'; l.textContent = label;
+  const t = document.createElement('div'); t.textContent = text;
+  li.append(l, t);
+  if (extra) li.append(extra);
+  steps.append(li);
+  return li;
+}
+
+document.getElementById('examples').addEventListener('click', (e) => {
+  if (e.target.tagName === 'BUTTON') { input.value = e.target.textContent; form.requestSubmit(); }
+});
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const request = input.value.trim();
+  if (!request) return;
+  steps.replaceChildren();
+  runButton.disabled = true;
+  let thinking = null;
+  try {
+    const response = await fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request }) });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const event = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        thinking?.remove(); thinking = null;
+        if (event.kind === 'thinking') thinking = add('thinking', `סבב ${event.step}`, 'המודל חושב…');
+        else if (event.kind === 'tool') add('tool', `סבב ${event.step} · כלי: ${event.name}`, TOOL_NAMES[event.name] ?? event.name);
+        else if (event.kind === 'check') add(event.valid ? 'ok' : 'bad', event.valid ? 'השרת: תקין' : 'השרת: שגיאות', event.text);
+        else if (event.kind === 'done') {
+          let extra = null;
+          if (event.control) { extra = document.createElement('pre'); extra.textContent = JSON.stringify(event.control, null, 2); }
+          add(event.control ? 'ok' : 'thinking', `סיום אחרי ${event.rounds} סבבים`, event.text, extra);
+        }
+        else if (event.kind === 'limit') add('bad', 'עצירה', `הסוכן לא סיים ב-${event.steps} סבבים.`);
+        else if (event.kind === 'error') add('bad', 'תקלה', event.text);
+      }
+    }
+  } catch (error) {
+    add('bad', 'תקלה', 'אין חיבור לסוכן. האם web.py פועל?');
+  } finally {
+    thinking?.remove();
+    runButton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
