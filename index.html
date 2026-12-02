@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="he" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>סוכן בונה בקרות</title>
+<title>Data Controls Agent</title>
 <style>
   :root { --bg:#f5f6f8; --card:#fff; --fg:#1d2330; --muted:#5f6878; --line:#dde1e8; --accent:#3a5bd9;
           --tool:#6b46c1; --ok:#1f7a5a; --bad:#b42318; }
@@ -25,28 +25,29 @@
   li.bad { border-inline-start-color:var(--bad); }
   li.thinking { color:var(--muted); }
   li .label { font-size:.8rem; font-weight:700; color:var(--muted); display:block; }
+  li div { unicode-bidi:plaintext; }
   code { font-family:Consolas, monospace; background:var(--bg); padding:1px 5px; border-radius:4px; }
-  pre { margin:8px 0 0; background:var(--bg); padding:10px; border-radius:8px; overflow:auto; direction:ltr; text-align:left; font-size:.85rem; }
+  pre { margin:8px 0 0; background:var(--bg); padding:10px; border-radius:8px; overflow:auto; font-size:.85rem; }
   .legend { font-size:.9rem; color:var(--muted); }
 </style>
 </head>
 <body>
 <main>
-  <h1>סוכן בונה בקרות</h1>
-  <p class="sub">כתבי מה לבדוק. הסוכן (Gemini) מחליט לבד באילו כלים להשתמש, בונה בקרה, בודק אותה בשרת ומתקן עד שהיא תקינה. שום דבר לא נשמר.</p>
+  <h1>Data Controls Agent</h1>
+  <p class="sub">Describe what to check. The agent (Gemini) decides which tools to use, builds a control, validates it on the server and fixes it until it is valid. Nothing is saved.</p>
 
   <form id="form">
-    <input id="request" placeholder="למשל: עובדים שקוראים להם משה ומרוויחים יותר מ 20 אלף" autocomplete="off">
-    <button id="run" type="submit">הפעל סוכן</button>
+    <input id="request" placeholder="e.g. Employees named Moshe who earn more than 20,000" autocomplete="off">
+    <button id="run" type="submit">Run agent</button>
   </form>
   <div class="examples" id="examples">
-    <button type="button">עובדים צעירים מ-30 בלי טלפון</button>
-    <button type="button">מחלקות לא פעילות</button>
-    <button type="button">עובדים שקוראים להם משה ומרוויחים יותר מ 20 אלף</button>
-    <button type="button">עובדים עם מספר נעליים מעל 40</button>
+    <button type="button">Employees under 30 with no phone</button>
+    <button type="button">Inactive departments</button>
+    <button type="button">Employees named Moshe who earn more than 20,000</button>
+    <button type="button">Employees with shoe size over 40</button>
   </div>
 
-  <p class="legend">🟣 המודל ביקש כלי · 🟢 השרת אישר · 🔴 השרת מצא שגיאה, והסוכן אמור לתקן</p>
+  <p class="legend">🟣 The model asked for a tool · 🟢 The server accepted · 🔴 The server found errors, and the agent should fix them</p>
   <ol id="steps"></ol>
 </main>
 
@@ -57,9 +58,9 @@ const runButton = document.getElementById('run');
 const steps = document.getElementById('steps');
 
 const TOOL_NAMES = {
-  get_business_list: 'מביא את הרשימה העסקית (שדות)',
-  get_operators: 'מביא את סוגי ההשוואה',
-  check_control: 'שולח בקרה לבדיקה בשרת',
+  get_business_list: 'Fetching the business list (fields)',
+  get_operators: 'Fetching the comparison operators',
+  check_control: 'Sending the control to the server for validation',
 };
 
 function add(cls, label, text, extra) {
@@ -98,20 +99,20 @@ form.addEventListener('submit', async (e) => {
         const event = JSON.parse(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
         thinking?.remove(); thinking = null;
-        if (event.kind === 'thinking') thinking = add('thinking', `סבב ${event.step}`, 'המודל חושב…');
-        else if (event.kind === 'tool') add('tool', `סבב ${event.step} · כלי: ${event.name}`, TOOL_NAMES[event.name] ?? event.name);
-        else if (event.kind === 'check') add(event.valid ? 'ok' : 'bad', event.valid ? 'השרת: תקין' : 'השרת: שגיאות', event.text);
+        if (event.kind === 'thinking') thinking = add('thinking', `Round ${event.step}`, 'The model is thinking…');
+        else if (event.kind === 'tool') add('tool', `Round ${event.step} · tool: ${event.name}`, TOOL_NAMES[event.name] ?? event.name);
+        else if (event.kind === 'check') add(event.valid ? 'ok' : 'bad', event.valid ? 'Server: valid' : 'Server: errors', event.text);
         else if (event.kind === 'done') {
           let extra = null;
           if (event.control) { extra = document.createElement('pre'); extra.textContent = JSON.stringify(event.control, null, 2); }
-          add(event.control ? 'ok' : 'thinking', `סיום אחרי ${event.rounds} סבבים`, event.text, extra);
+          add(event.control ? 'ok' : 'thinking', `Done after ${event.rounds} rounds`, event.text, extra);
         }
-        else if (event.kind === 'limit') add('bad', 'עצירה', `הסוכן לא סיים ב-${event.steps} סבבים.`);
-        else if (event.kind === 'error') add('bad', 'תקלה', event.text);
+        else if (event.kind === 'limit') add('bad', 'Stopped', `The agent did not finish within ${event.steps} rounds.`);
+        else if (event.kind === 'error') add('bad', 'Error', event.text);
       }
     }
   } catch (error) {
-    add('bad', 'תקלה', 'אין חיבור לסוכן. האם web.py פועל?');
+    add('bad', 'Error', 'Cannot reach the agent. Is web.py running?');
   } finally {
     thinking?.remove();
     runButton.disabled = false;

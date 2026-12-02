@@ -1,9 +1,8 @@
 # Data Controls Agent
 
-A small AI agent that turns a business request in plain Hebrew into a data-quality control.
+A small AI agent that turns a business request in plain language into a data-quality control.
 
-Example: *"עובדים צעירים מ-30 בלי טלפון"* ("employees under 30 with no phone") becomes a validated control
-definition: `age < 30 AND phone is empty`.
+Example: *"Employees under 30 with no phone"* becomes a validated control definition: `age < 30 AND phone is empty`.
 
 Built as a learning project on top of my [Data Controls System](https://github.com/rachel726/data-controls-system),
 whose API the agent uses as its tools.
@@ -17,10 +16,10 @@ this code runs it and hands the result back, and the loop repeats until the serv
 |---|---|---|
 | `get_business_list` | Entities and fields with their business names and types (no tables or columns) | `GET /api/catalog/entities` |
 | `get_operators` | The comparisons the engine supports, per field type | `GET /api/catalog/operators` |
-| `check_control` | Validates a control on the real server; returns every error, or the control's meaning in Hebrew | `POST /api/controls/validate` |
+| `check_control` | Validates a control on the real server; returns every error, or the control's meaning | `POST /api/controls/validate` |
 
 A typical run: fetch the fields and operators → build a control → validate → fix errors if any → validate again →
-answer in Hebrew with any assumption made.
+answer with what was understood and any assumption made.
 
 ## Safety
 
@@ -45,8 +44,11 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:GEMINI_API_KEY = "<your key>"
 
-.venv\Scripts\python.exe agent.py "עובדים צעירים מ-30 בלי טלפון"   # terminal
-.venv\Scripts\python.exe web.py                                     # web page on http://localhost:8765
+.venv\Scripts\python.exe agent.py "Employees under 30 with no phone"   # terminal
+.venv\Scripts\python.exe web.py                                         # web page on http://localhost:8765
 ```
 
 The web page streams every step live: which tool the model asked for, and what the server answered.
+
+Note: the Data Controls System itself is a Hebrew (RTL) product, so the field names and the server's validation
+messages it returns are in Hebrew; the agent understands requests in English or Hebrew.

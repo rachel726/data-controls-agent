@@ -4,7 +4,7 @@ The agent = a model (Gemini) + tools (plain Python functions over the Data Contr
 The model decides which tool to call; this code runs it and hands the result back; repeat until the
 model has a control the server confirms is valid. Nothing is saved: the result is shown for approval.
 
-Run in the terminal:  .venv\\Scripts\\python.exe agent.py "עובדים צעירים מ-30 בלי טלפון"
+Run in the terminal:  .venv\\Scripts\\python.exe agent.py "Employees under 30 with no phone"
 Run with a screen:    .venv\\Scripts\\python.exe web.py   (then open http://localhost:8765)
 Needs: GEMINI_API_KEY in the environment, and the Data Controls API on http://localhost:5080.
 """
@@ -94,11 +94,11 @@ DECLARATIONS = [
     ),
 ]
 
-INSTRUCTIONS = """You build a data-quality control from a business user's request (in Hebrew).
+INSTRUCTIONS = """You build a data-quality control from a business user's request.
 Use the tools: first learn the fields and operators, then build the control, then check it.
 If check_control returns errors, fix the control and check again. Use only keys returned by the tools.
 If the request needs a field that does not exist, never replace it with a different field: stop without a control
-and answer in Hebrew which term has no matching field.
+and answer in English which term has no matching field.
 
 A control definition looks like this:
 {"schemaVersion": 1, "rootEntity": "<entity key>",
@@ -107,7 +107,7 @@ A control definition looks like this:
      "operand": {"kind": "literal", "value": <value>}}   // no operand for isEmpty / isNotEmpty
  ]}}
 
-When check_control says isValid, answer in Hebrew: one line with what you understood and any assumption you made."""
+When check_control says isValid, answer in English: one line with what you understood and any assumption you made."""
 
 
 # ---------------------------------------------------------------- 3. the loop
@@ -162,20 +162,20 @@ def agent_steps(request: str) -> Iterator[dict]:
 
 
 def run_in_terminal(request: str) -> None:
-    print(f"\n🎯 בקשה: {request}\n")
+    print(f"\n🎯 Request: {request}\n")
     for event in agent_steps(request):
         if event["kind"] == "tool":
-            print(f"🔧 צעד {event['step']}: המודל ביקש את הכלי {event['name']}")
+            print(f"🔧 Round {event['step']}: the model asked for the tool {event['name']}")
         elif event["kind"] == "check":
-            print(f"   ← השרת: {'תקין: ' if event['valid'] else 'שגיאות: '}{event['text']}")
+            print(f"   → Server: {'valid: ' if event['valid'] else 'errors: '}{event['text']}")
         elif event["kind"] == "done":
-            print(f"✅ סיום אחרי {event['rounds']} סבבים של כלים:\n{event['text']}")
+            print(f"✅ Done after {event['rounds']} rounds of tools:\n{event['text']}")
             if event["control"]:
-                print(f"\nהבקרה (מחכה לאישור, לא נשמרה):\n{json.dumps(event['control'], ensure_ascii=False, indent=2)}")
+                print(f"\nThe control (awaiting approval, not saved):\n{json.dumps(event['control'], ensure_ascii=False, indent=2)}")
         elif event["kind"] == "limit":
-            print("⛔ הסוכן לא סיים במספר הצעדים המותר.")
+            print("⛔ The agent did not finish within the allowed number of rounds.")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    run_in_terminal(" ".join(sys.argv[1:]) or "עובדים צעירים מ-30 בלי טלפון")
+    run_in_terminal(" ".join(sys.argv[1:]) or "Employees under 30 with no phone")
